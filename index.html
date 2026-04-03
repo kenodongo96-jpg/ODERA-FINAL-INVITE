@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RSVP App</title>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:Arial;}
+body{background:#f0f4f8;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:20px;}
+.container{background:white;padding:30px;border-radius:12px;max-width:420px;width:100%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,0.1);}
+input,select,button{width:100%;padding:10px;margin:6px 0;border-radius:6px;border:1px solid #ccc;}
+button{background:#1e40af;color:white;font-weight:bold;border:none;cursor:pointer;}
+button:hover{background:#1a35a0;}
+.tally-box{margin-top:20px;padding:16px;background:#f0f4ff;border-radius:10px;}
+.stat-row{display:flex;justify-content:space-between;padding:6px 0;}
+</style>
+</head>
+
+<body>
+
+<!-- GUEST -->
+<div class="container" id="guestDiv">
+<h2>You're Invited 🎉</h2>
+
+<input type="text" id="name" placeholder="Your Name">
+<select id="attendance" onchange="toggleGuests()">
+<option value="">Will you attend?</option>
+<option value="Yes">Yes</option>
+<option value="No">No</option>
+</select>
+
+<div id="guestDetails" style="display:none;">
+<input type="number" id="adults" placeholder="Adults">
+<input type="number" id="kids" placeholder="Kids">
+</div>
+
+<button onclick="submitRSVP()">Confirm RSVP</button>
+<p id="message"></p>
+
+<div class="tally-box">
+<p>Attending: <span id="tallyYes">0</span></p>
+<p>Not Attending: <span id="tallyNo">0</span></p>
+</div>
+
+<p onclick="showHostLogin()" style="cursor:pointer;color:gray;">Host Login</p>
+</div>
+
+<!-- LOGIN -->
+<div class="container" id="hostDiv" style="display:none;">
+<h3>Host Login</h3>
+<input type="email" id="email" placeholder="Email">
+<input type="password" id="password" placeholder="Password">
+<button onclick="login()">Login</button>
+<p id="loginError"></p>
+<p onclick="showGuest()" style="cursor:pointer;">Back</p>
+</div>
+
+<!-- DASHBOARD -->
+<div class="container" id="adminDiv" style="display:none;">
+<h3>Dashboard</h3>
+
+<div class="stat-row"><span>Yes</span><span id="dashYes">0</span></div>
+<div class="stat-row"><span>No</span><span id="dashNo">0</span></div>
+<div class="stat-row"><span>Adults</span><span id="totalAdults">0</span></div>
+<div class="stat-row"><span>Kids</span><span id="totalKids">0</span></div>
+
+<button onclick="clearAllData()" style="background:#f59e0b;">🗑 Clear All</button>
+<button onclick="logout()" style="background:#dc2626;">Logout</button>
+</div>
+
+<script>
+const firebaseConfig = {
+apiKey: "AIzaSyBixwPFIBt2dyDgXKzB6Qa3A6Wkk-YkPnM",
+
+  authDomain: "rsvp-app-eb0cd.firebaseapp.com",
+
+  projectId: "rsvp-app-eb0cd",
+
+  storageBucket: "rsvp-app-eb0cd.firebasestorage.app",
+
+  messagingSenderId: "403793393242",
+
+  appId: "1:403793393242:web:0498f2e2ebac41e7e7ca63",
+
+  measurementId: "G-WH6QVSWFJC"
+
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const auth = firebase.auth();
+
+// Toggle guest fields
+function toggleGuests(){
+const val=document.getElementById("attendance").value;
+document.getElementById("guestDetails").style.display = val==="Yes"?"block":"none";
+}
+
+// Live tally
+db.collection("rsvps").onSnapshot(snapshot=>{
+let yes=0,no=0;
+snapshot.forEach(doc=>{
+const d=doc.data();
+if(d.attendance==="Yes") yes++;
+else no++;
+});
+document.getElementById("tallyYes").textContent=yes;
+document.getElementById("tallyNo").textContent=no;
+});
+
+// Submit RSVP
+async function submitRSVP(){
+const name=document.getElementById("name").value;
+const attendance=document.getElementById("attendance").value;
+const adults=Number(document.getElementById("adults").value||0);
+const kids=Number(document.getElementById("kids").value||0);
+
+if(!name||!attendance){alert("Fill all");return;}
+
+await db.collection("rsvps").add({
+name,attendance,adults,kids
+});
+
+alert("Submitted!");
+location.reload();
+}
+
+// Auth
+function showHostLogin(){
+guestDiv.style.display="none";
+hostDiv.style.display="block";
+}
+function showGuest(){
+hostDiv.style.display="none";
+guestDiv.style.display="block";
+}
+
+function login(){
+auth.signInWithEmailAndPassword(email.value,password.value)
+.then(()=>{
+hostDiv.style.display="none";
+adminDiv.style.display="block";
+loadDashboard();
+})
+.catch(()=>{loginError.textContent="Wrong login";});
+}
+
+function logout(){
+auth.signOut();
+adminDiv.style.display="none";
+guestDiv.style.display="block";
+}
+
+// Dashboard
+function loadDashboard(){
+db.collection("rsvps").onSnapshot(snapshot=>{
+let yes=0,no=0,adults=0,kids=0;
+snapshot.forEach(doc=>{
+const d=doc.data();
+if(d.attendance==="Yes"){yes++; adults+=d.adults; kids+=d.kids;}
+else no++;
+});
+dashYes.textContent=yes;
+dashNo.textContent=no;
+totalAdults.textContent=adults;
+totalKids.textContent=kids;
+});
+}
+
+// CLEAR FUNCTION 🔥
+async function clearAllData(){
+const confirmClear = confirm("Delete all RSVPs?");
+if(!confirmClear) return;
+
+const snapshot = await db.collection("rsvps").get();
+const batch = db.batch();
+
+snapshot.forEach(doc=>{
+batch.delete(doc.ref);
+});
+
+await batch.commit();
+
+alert("Dashboard Cleared!");
+location.reload();
+}
+</script>
+
+</body>
+</html>
